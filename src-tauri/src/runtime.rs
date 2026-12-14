@@ -14,6 +14,7 @@ use std::{
 pub struct RuntimeConfig {
     pub root: PathBuf,
     pub source: PathBuf,
+    pub session: PathBuf,
     pub packaged: bool,
     pub cancelled: Arc<AtomicBool>,
 }
@@ -21,6 +22,7 @@ impl RuntimeConfig {
     pub fn dev(root: PathBuf) -> Self {
         Self {
             source: root.clone(),
+            session: root.join(".local/session"),
             root,
             packaged: false,
             cancelled: Arc::new(AtomicBool::new(false)),
@@ -28,6 +30,7 @@ impl RuntimeConfig {
     }
     pub fn packaged(root: PathBuf, source: PathBuf) -> Self {
         Self {
+            session: root.join("session"),
             root,
             source,
             packaged: true,

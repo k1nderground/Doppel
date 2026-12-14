@@ -52,6 +52,8 @@ impl EngineProcess {
             .arg(config.model_dir())
             .arg("--state")
             .arg(config.catalog_state())
+            .arg("--session")
+            .arg(&config.session)
             .current_dir(&config.root)
             .env_remove("PYTHONPATH")
             .env_remove("PYTHONHOME")
@@ -166,6 +168,10 @@ impl EngineManager {
             config: RuntimeConfig::packaged(root, source),
             worker: Arc::new(Mutex::new(None)),
         }
+    }
+    pub fn with_session(mut self, session: PathBuf) -> Self {
+        self.config.session = session;
+        self
     }
     pub fn model_action(
         &self,

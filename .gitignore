@@ -33,3 +33,6 @@ src-tauri/target/
 /src-tauri/gen/
 
 /src-tauri/runtime-resources/
+
+/test-results/
+/playwright-report/

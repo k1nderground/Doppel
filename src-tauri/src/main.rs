@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
 mod runtime;
+mod workspace;
 use engine::{EngineManager, EngineStatus};
 use std::path::PathBuf;
 use tauri::{Emitter, Manager, State};
+use workspace::*;
 
 #[tauri::command]
 async fn engine_status(state: State<'_, EngineManager>) -> Result<EngineStatus, &'static str> {
@@ -49,37 +51,65 @@ async fn repair_runtime(state: State<'_, EngineManager>) -> Result<EngineStatus,
 }
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .on_webview_event(|view, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop {
+                paths,
+                position,
+                ..
+            }) = event
+            {
+                view.state::<Workspace>().accept_drop(paths);
+                let _ = view.emit(
+                    "doppel-drop",
+                    serde_json::json!({"paths":paths,"x":position.x,"y":position.y}),
+                );
+            }
+        })
         .setup(|app| {
             let resources = app.path().resource_dir()?.join("runtime");
+            let workspace =
+                Workspace::new(app.path().app_cache_dir()?, app.path().app_data_dir()?)?;
+            let session = workspace.session.clone();
+            app.manage(workspace);
             if resources.join("uv").is_file() {
-                app.manage(EngineManager::packaged(
-                    app.path().app_data_dir()?,
-                    resources,
-                ));
+                app.manage(
+                    EngineManager::packaged(app.path().app_data_dir()?, resources)
+                        .with_session(session.clone()),
+                );
             } else if cfg!(debug_assertions) {
                 let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                     .parent()
                     .expect("project root")
                     .to_path_buf();
-                app.manage(EngineManager::new(root));
+                app.manage(EngineManager::new(root).with_session(session));
             } else {
-                app.manage(EngineManager::packaged(
-                    app.path().app_data_dir()?,
-                    resources,
-                ));
+                app.manage(
+                    EngineManager::packaged(app.path().app_data_dir()?, resources)
+                        .with_session(session.clone()),
+                );
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             engine_status,
             model_action,
-            repair_runtime
+            repair_runtime,
+            pick_image,
+            open_granted_image,
+            list_folders,
+            add_folder,
+            remove_folder,
+            list_folder,
+            thumbnail,
+            capture_camera
         ])
         .build(tauri::generate_context!())
         .expect("Doppel shell startup failed");
     app.run(|handle, event| {
         if let tauri::RunEvent::Exit = event {
             handle.state::<EngineManager>().shutdown();
+            handle.state::<Workspace>().shutdown();
         }
     });
 }
