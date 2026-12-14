@@ -95,7 +95,7 @@ def unit(v: np.ndarray) -> np.ndarray:
         raise ValueError("Invalid identity embedding")
     return result / n
 
-def session(path: Path, provider: str) -> ort.InferenceSession:
+def session(path: Path, provider: str, profile: Path | None = None) -> ort.InferenceSession:
     if provider not in {"cpu", "coreml"}:
         raise ValueError("Unsupported execution provider")
     options = ort.SessionOptions()
@@ -104,6 +104,9 @@ def session(path: Path, provider: str) -> ort.InferenceSession:
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     options.log_severity_level = 3
+    if profile is not None:
+        options.enable_profiling = True
+        options.profile_file_prefix = str(profile)
     providers = ["CPUExecutionProvider"]
     if provider == "coreml":
         if "CoreMLExecutionProvider" not in ort.get_available_providers():
@@ -150,9 +153,11 @@ def composite(frame: np.ndarray, crop: np.ndarray, matrix: np.ndarray, mask: np.
 
 class Engine:
     """One bounded, reusable model bundle; no network or disk photo cache."""
-    def __init__(self, models: Path, bundle: str, provider: str = "cpu"):
+    def __init__(self, models: Path, bundle: str, provider: str = "cpu", profile: Path | None = None):
         if bundle not in BUNDLES:
             raise ValueError("Unknown model bundle")
+        self.models = models
+        self.restorer = None
         self.bundle = bundle
         self.provider = provider
         swap_file, conv_file, self.mean, self.std, self.normalize_id = BUNDLES[bundle]
@@ -160,7 +165,7 @@ class Engine:
         # Embedding and conversion are lightweight CPU work; compare EP for the costly swapper.
         self.recognizer = session(models / "arcface_w600k_r50.onnx", "cpu")
         self.converter = session(models / conv_file, "cpu")
-        self.swapper = session(models / swap_file, provider)
+        self.swapper = session(models / swap_file, provider, profile)
         self.faces: OrderedDict[str, tuple[Face, ...]] = OrderedDict()
         self.embeddings: OrderedDict[tuple[str,str], np.ndarray] = OrderedDict()
         self.mask = soft_face_mask(256)
@@ -224,8 +229,10 @@ class Engine:
             self.embeddings.popitem(last=False)
         return found
 
-    def swap(self, frame: np.ndarray, target: Face, source_encoding: np.ndarray) -> tuple[np.ndarray,np.ndarray]:
+    def swap(self, frame: np.ndarray, target: Face, source_encoding: np.ndarray, restoration: float = 0.) -> tuple[np.ndarray,np.ndarray]:
         validate_frame(frame)
+        if not 0 <= restoration <= 1:
+            raise ValueError("Invalid restoration strength")
         crop,matrix=align(frame,target,256,SWAP_POINTS)
         image_tensor=tensor(crop,self.mean,self.std)
         inputs = {}
@@ -245,4 +252,15 @@ class Engine:
         if self.bundle=="ghost":
             output=output*.5+.5
         bgr=np.rint(output[:,:,::-1].clip(0,1)*255).astype(np.uint8)
+        if restoration:
+            if self.restorer is None:
+                self.restorer = session(self.models / "gfpgan_1.4.onnx", "cpu")
+            up = cv2.resize(bgr, (512, 512), interpolation=cv2.INTER_CUBIC)
+            restored = np.asarray(self.restorer.run(None, {self.restorer.get_inputs()[0].name:
+                tensor(up, (.5,.5,.5), (.5,.5,.5))})[0], dtype=np.float32)
+            if restored.shape != (1,3,512,512) or not np.isfinite(restored).all():
+                raise RuntimeError("Invalid restoration output")
+            restored = np.rint((restored[0].transpose(1,2,0)[:,:,::-1]*.5+.5).clip(0,1)*255).astype(np.uint8)
+            bgr = cv2.addWeighted(up, 1-restoration, restored, restoration, 0)
+            return composite(frame, bgr, matrix*2, soft_face_mask(512))
         return composite(frame,bgr,matrix,self.mask)

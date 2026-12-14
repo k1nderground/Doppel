@@ -1,5 +1,6 @@
 """Resumable local stage-0 model download; do not use arbitrary URLs."""
 from __future__ import annotations
+import argparse
 import concurrent.futures
 import hashlib
 import json
@@ -54,6 +55,11 @@ def fetch(item):
     return {"id":name,"filename":name,"url":url,"bytes":size,"sha256":sha,
             "publisher_digest":f"sha256:{known_sha}" if tag=="opencv" or tag=="models-3.4.0" else None,"publisher_checksum":checksum}
 if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--restoration",action="store_true")
+    args=parser.parse_args()
+    if args.restoration:
+        ASSETS["gfpgan_1.4.onnx"]=("models-3.0.0",340299087,"accc4757b26bdb89b32b4d3500d4f79c9dff97c1dd7c7104bf9dcb95e3311385")
     MODELS.mkdir(parents=True,exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         rows=list(pool.map(fetch,ASSETS.items()))

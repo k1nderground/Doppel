@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "runtime": {
+    "python": "3.12.16",
+    "onnxruntime": "1.22.1",
+    "opencv": "4.12.0.88",
+    "platform": "macos-arm64"
+  },
+  "notice": "For noncommercial research and consensual images. Model terms are distinct from source code; weights are downloaded locally, not redistributed.",
+  "defaultBundle": "ghost",
+  "bundles": [
+    {
+      "id": "ghost",
+      "name": "GHOST 1 · 256",
+      "version": "1",
+      "components": [
+        "face_detection_yunet_2023mar.onnx",
+        "arcface_w600k_r50.onnx",
+        "crossface_ghost.onnx",
+        "ghost_1_256.onnx"
+      ],
+      "optional": [
+        "gfpgan_1.4.onnx"
+      ],
+      "preferredProvider": "coreml"
+    },
+    {
+      "id": "simswap",
+      "name": "SimSwap · 256",
+      "version": "1",
+      "components": [
+        "face_detection_yunet_2023mar.onnx",
+        "arcface_w600k_r50.onnx",
+        "crossface_simswap.onnx",
+        "simswap_256.onnx"
+      ],
+      "optional": [
+        "gfpgan_1.4.onnx"
+      ],
+      "preferredProvider": "coreml"
+    }
+  ],
+  "assets": [
+    {
+      "id": "arcface_w600k_r50.onnx",
+      "filename": "arcface_w600k_r50.onnx",
+      "url": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/arcface_w600k_r50.onnx",
+      "bytes": 174388474,
+      "sha256": "f1f79dc3b0b79a69f94799af1fffebff09fbd78fd96a275fd8f0cbbea23270d1",
+      "publisher_digest": null,
+      "publisher_checksum": "1f5fefb8",
+      "license": "Noncommercial research only (InsightFace pretrained weights)"
+    },
+    {
+      "id": "simswap_256.onnx",
+      "filename": "simswap_256.onnx",
+      "url": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/simswap_256.onnx",
+      "bytes": 220368724,
+      "sha256": "5b6374b2ffab838588d4f0c32dc7ed5bb8d99237d755a663ed02ee265a1714fb",
+      "publisher_digest": null,
+      "publisher_checksum": "2faab2b1",
+      "license": "CC-BY-NC-4.0 (SimSwap upstream)"
+    },
+    {
+      "id": "ghost_1_256.onnx",
+      "filename": "ghost_1_256.onnx",
+      "url": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/ghost_1_256.onnx",
+      "bytes": 514902950,
+      "sha256": "4eac28021ae80128e9262080cf0da850e3190e41862650c9e805f9a516b3e924",
+      "publisher_digest": null,
+      "publisher_checksum": "53447f7f",
+      "license": "Apache-2.0 (GHOST upstream; bundle restricted by ArcFace)"
+    },
+    {
+      "id": "crossface_ghost.onnx",
+      "filename": "crossface_ghost.onnx",
+      "url": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.4.0/crossface_ghost.onnx",
+      "bytes": 22083800,
+      "sha256": "9ec5862d9ff1f723a7380ea89baf87cddec9c56670d4db766702657939284957",
+      "publisher_digest": "sha256:9ec5862d9ff1f723a7380ea89baf87cddec9c56670d4db766702657939284957",
+      "publisher_checksum": "6cabb296",
+      "license": "OpenRAIL-M"
+    },
+    {
+      "id": "crossface_simswap.onnx",
+      "filename": "crossface_simswap.onnx",
+      "url": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.4.0/crossface_simswap.onnx",
+      "bytes": 22083800,
+      "sha256": "6452a261ec30cc30afdbe4a426d82c3b10a476f2df794e3494071c02574e6829",
+      "publisher_digest": "sha256:6452a261ec30cc30afdbe4a426d82c3b10a476f2df794e3494071c02574e6829",
+      "publisher_checksum": "3848a103",
+      "license": "OpenRAIL-M"
+    },
+    {
+      "id": "face_detection_yunet_2023mar.onnx",
+      "filename": "face_detection_yunet_2023mar.onnx",
+      "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "bytes": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "publisher_digest": "sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "publisher_checksum": null,
+      "license": "MIT"
+    },
+    {
+      "id": "gfpgan_1.4.onnx",
+      "filename": "gfpgan_1.4.onnx",
+      "url": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/gfpgan_1.4.onnx",
+      "bytes": 340299087,
+      "sha256": "accc4757b26bdb89b32b4d3500d4f79c9dff97c1dd7c7104bf9dcb95e3311385",
+      "publisher_digest": null,
+      "publisher_checksum": "5a6c6364",
+      "license": "Apache-2.0 (GFPGAN upstream; see license and model distribution terms)"
+    }
+  ]
+}
