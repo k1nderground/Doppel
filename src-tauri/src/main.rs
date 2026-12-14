@@ -3,7 +3,9 @@ mod aux;
 mod engine;
 use aux::*;
 mod jobs;
+mod native_menu;
 use jobs::*;
+use native_menu::set_menu_language;
 mod runtime;
 mod updates;
 mod workspace;
@@ -72,11 +74,32 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if ["open", "save", "history", "settings", "undo", "redo"].contains(&id) {
+                let _ = app.emit_to("main", "menu-action", id.to_string());
+            }
+        })
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     window.app_handle().exit(0);
+                }
+                // Tauri routes drops on a normal WebviewWindow to WindowEvent;
+                // embedded child webviews use WebviewEvent instead.
+                if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
+                    paths,
+                    position,
+                    ..
+                }) = event
+                {
+                    window.state::<Workspace>().accept_drop(paths);
+                    let _ = window.emit_to(
+                        "main",
+                        "doppel-drop",
+                        serde_json::json!({"paths": paths, "x": position.x, "y": position.y}),
+                    );
                 }
             }
         })
@@ -149,7 +172,8 @@ fn main() {
             install_update,
             cancel_update,
             rollback_update,
-            restart_app
+            restart_app,
+            set_menu_language
         ])
         .build(tauri::generate_context!())
         .expect("Doppel shell startup failed");

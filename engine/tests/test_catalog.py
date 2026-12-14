@@ -1,3 +1,4 @@
+from engine.model_paths import development_model_dir
 import json
 import hashlib
 from pathlib import Path
@@ -18,7 +19,7 @@ def test_catalog_integrity_and_shared_removal(tmp_path):
 
 def test_real_manifest_if_prepared():
     root=Path(__file__).resolve().parents[2]
-    models=root/'.local/models'
+    models=development_model_dir(root)
     if not (models/'ghost_1_256.onnx').exists():pytest.skip('Real local weights not installed')
     import tempfile
     with tempfile.TemporaryDirectory() as d:

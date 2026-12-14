@@ -44,7 +44,17 @@ impl RuntimeConfig {
         if self.packaged {
             self.root.join("models")
         } else {
-            self.root.join(".local/models")
+            let local = self.root.join(".local/models");
+            if !local.join("ghost_1_256.onnx").is_file() {
+                if let Some(home) = std::env::var_os("HOME") {
+                    let shared = PathBuf::from(home)
+                        .join("Library/Application Support/com.k1nderground.doppel/models");
+                    if shared.join("ghost_1_256.onnx").is_file() {
+                        return shared;
+                    }
+                }
+            }
+            local
         }
     }
     pub fn catalog_state(&self) -> PathBuf {

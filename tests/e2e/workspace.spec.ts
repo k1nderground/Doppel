@@ -4,6 +4,8 @@ import {createInterface} from 'node:readline';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename,join,resolve} from 'node:path';
+import {existsSync} from 'node:fs';
+import {homedir} from 'node:os';
 
 // Native picker and OS event boundary are simulated; Python image operations are real.
 // The camera uses Chrome's synthetic test feed, never a physical camera or user photo.
@@ -11,7 +13,7 @@ test('workspace: images, thumbnail, drag, camera capture, resize and clear',asyn
  const dir=await mkdtemp(join(tmpdir(),'doppel-workspace-')); const root=process.cwd();const fixtures=resolve('.local/fixtures');
  await writeFile(join(dir,'catalog.json'),JSON.stringify({selected:'ghost'}));
  execFileSync(resolve('.venv/bin/python'),['-c','from scripts.stage0_benchmark import group_canvas; from engine.vision import read_image; import cv2,sys; from pathlib import Path; cv2.imwrite(sys.argv[1],group_canvas([read_image(Path(sys.argv[2])),read_image(Path(sys.argv[3]))],2,1920,1080))',join(dir,'group.png'),join(fixtures,'man2.jpg'),join(fixtures,'john.png')],{cwd:root});
- const child=spawn(resolve('.venv/bin/python'),['-I','-u','engine/api/server.py','--models',resolve('.local/models'),'--manifest',resolve('manifests/models.json'),'--state',join(dir,'catalog.json'),'--session',dir],{cwd:root,stdio:['pipe','pipe','pipe']});
+ const child=spawn(resolve('.venv/bin/python'),['-I','-u','engine/api/server.py','--models',existsSync(resolve('.local/models/ghost_1_256.onnx'))?resolve('.local/models'):join(homedir(),'Library/Application Support/com.k1nderground.doppel/models'),'--manifest',resolve('manifests/models.json'),'--state',join(dir,'catalog.json'),'--session',dir],{cwd:root,stdio:['pipe','pipe','pipe']});
  let sequence=0;const pending=new Map<number,{resolve:(v:unknown)=>void;reject:(e:Error)=>void;jobId?:string}>();
  const lines=createInterface({input:child.stdout});let handshake!:()=>void;const ready=new Promise<void>(r=>{handshake=r;});
  lines.on('line',line=>{const data=JSON.parse(line);if(data.event==='ready'){handshake();return;}const p=pending.get(data.id);if(data.event==='job'){if(p?.jobId)void page.evaluate(({jobId,progress})=>(window as unknown as {testEmit:(name:string,payload:unknown)=>void}).testEmit('job-progress',{jobId,progress}),{jobId:p.jobId,progress:data.progress}).catch(()=>{});return;}if(data.event==='download')return;if(p){pending.delete(data.id);data.error?p.reject(new Error(data.error)):p.resolve(data.result);}});
@@ -46,6 +48,11 @@ test('workspace: images, thumbnail, drag, camera capture, resize and clear',asyn
  await stock.locator('.face-box').click({button:'right'});await expect(original.locator('.face-box').nth(1)).not.toHaveAttribute('data-group','1');
  await page.getByRole('button',{name:'Connect folder'}).click();await page.getByRole('button',{name:'▸fixtures'}).click();const entry=page.getByRole('button',{name:'man2.jpg'});await expect(entry).toBeVisible();await expect.poll(()=>entry.locator('img').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);await entry.dblclick();await expect(stock.locator('img')).toHaveAttribute('alt','man2.jpg');
  const other=page.getByRole('button',{name:'john.png'});await other.dragTo(original);await expect(original.locator('img')).toHaveAttribute('alt','john.png');
+ // Deliver the payload produced by the native WindowEvent drop handler, using physical pixels.
+ const stockBox=(await stock.boundingBox())!;
+ await page.evaluate(({path,x,y})=>{(window as unknown as {testEmit:(name:string,payload:unknown)=>void}).testEmit('doppel-drop',{paths:[path],x:x*devicePixelRatio,y:y*devicePixelRatio});},{path:join(fixtures,'john.png'),x:stockBox.x+stockBox.width/2,y:stockBox.y+stockBox.height/2});
+ await expect(stock.locator('img')).toHaveAttribute('alt','john.png');
+
  const initialWidth=(await page.locator('.inspector').boundingBox())!.width;const splitter=page.getByRole('separator',{name:'Inspector width'});await splitter.focus();await page.keyboard.press('ArrowLeft');expect((await page.locator('.inspector').boundingBox())!.width).toBeGreaterThan(initialWidth);
  await original.getByRole('button',{name:'Zoom in'}).click();await expect(original.getByRole('button',{name:'Reset zoom'})).toHaveText('120%');await original.getByRole('button',{name:'Reset zoom'}).click();
  await stock.getByRole('button',{name:'Camera',exact:true}).click();await expect.poll(()=>page.locator('video').evaluate((v:HTMLVideoElement)=>v.videoWidth)).toBeGreaterThan(0);await page.getByRole('button',{name:'Capture',exact:true}).click();await expect(page.getByRole('button',{name:'Retake'})).toBeVisible();await page.getByRole('button',{name:'Retake'}).click();await expect.poll(()=>page.locator('video').evaluate((v:HTMLVideoElement)=>v.videoWidth)).toBeGreaterThan(0);await page.getByRole('button',{name:'Capture',exact:true}).click();await page.getByRole('button',{name:'Use photo'}).click();await expect(stock.locator('img')).toHaveAttribute('alt','camera-temp.png');expect(captureCount).toBe(1);await expect(page.locator('video')).toHaveCount(0);await expect.poll(()=>page.evaluate(()=>{const streams=(window as unknown as {testCameraStreams:MediaStream[]}).testCameraStreams;return streams.length>=2 && streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'));})).toBe(true);

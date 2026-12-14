@@ -1,3 +1,4 @@
+from engine.model_paths import development_model_dir
 from pathlib import Path
 import numpy as np
 import pytest
@@ -12,7 +13,7 @@ def test_workspace_preserves_original_and_dimensions(tmp_path:Path):
 
 def test_real_detection_and_roi_preserve_face_reference(tmp_path):
     from engine.vision import Engine
-    root=Path(__file__).resolve().parents[2];models=root/'.local/models';fixture=root/'.local/fixtures/man2.jpg'
+    root=Path(__file__).resolve().parents[2];models=development_model_dir(root);fixture=root/'.local/fixtures/man2.jpg'
     if not (models/'ghost_1_256.onnx').exists() or not fixture.exists():pytest.skip('Real local weights and synthetic fixture not installed')
     ws=Workspace(tmp_path/'session');info=ws.open(fixture);ident=info['id'];engine=Engine(models,'ghost','cpu');result=ws.detect(engine,ident,12)
     assert len(result['faces'])==1;f=result['faces'][0];assert f['imageRevision']==12

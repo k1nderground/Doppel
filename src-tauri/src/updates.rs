@@ -361,6 +361,29 @@ mod tests {
             .unwrap());
         assert_eq!(config.0["plugins"]["updater"]["allowDowngrades"], false);
     }
+    #[test]
+    #[ignore = "requires a locally built signed updater archive"]
+    fn verify_packaged_update_signature() {
+        let archive = std::env::var("DOPPEL_BUILT_UPDATE_ARCHIVE").unwrap();
+        let raw = fs::read(&archive).unwrap();
+        let signature = fs::read_to_string(format!("{archive}.sig")).unwrap();
+        let config: ValueForTest =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let pubkey = config.0["plugins"]["updater"]["pubkey"].as_str().unwrap();
+        let version = config.0["version"].as_str().unwrap();
+        let key = PublicKey::decode(&String::from_utf8(STANDARD.decode(pubkey).unwrap()).unwrap())
+            .unwrap();
+        let sig = Signature::decode(
+            &String::from_utf8(STANDARD.decode(signature.trim()).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert!(key.verify(&raw, &sig, true).is_ok());
+        assert!(sig
+            .trusted_comment()
+            .split('\t')
+            .any(|p| p == format!("version:{version}")));
+        assert!(key.verify(b"tampered", &sig, true).is_err());
+    }
     #[derive(serde::Deserialize)]
     #[serde(transparent)]
     struct ValueForTest(serde_json::Value);
