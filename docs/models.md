@@ -1,6 +1,6 @@
-# Experimental model provenance
+# Model provenance and separate licenses
 
-Doppel's stage-0 benchmark is a noncommercial research experiment using synthetic faces. Do not redistribute weights, use them commercially, or process identifiable people without their consent. The repository contains original application code only, not the model binaries.
+Doppel's stage-0 benchmark is a noncommercial research experiment using synthetic faces. Do not redistribute weights, use them commercially, or process identifiable people without their consent. The repository contains original application code under MIT, not the model binaries. The MIT license for Doppel does not relicense third-party software or model weights.
 
 | Component | Origin / distribution | Terms |
 | --- | --- | --- |
