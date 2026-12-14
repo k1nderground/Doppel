@@ -7,6 +7,7 @@ from uuid import UUID
 import math
 import cv2
 import numpy as np
+import psutil
 from .vision import Face
 
 class Cancelled(RuntimeError):pass
@@ -25,6 +26,9 @@ def process_job(workspace,catalog,params,progress):
         if cancel.exists():raise Cancelled('JOB_CANCELLED')
     def report(stage,done=0,total=0):progress({'stage':stage,'done':done,'total':total,'elapsedMs':round((perf_counter()-start)*1000)})
     check();report('preparing')
+    if psutil.virtual_memory().available<256*1024**2:
+        workspace.release_cache()
+        if psutil.virtual_memory().available<256*1024**2:raise RuntimeError('RESOURCE_LOW_MEMORY')
     mode=params.get('mode');original_id=params['originalId'];stock_id=params['stockId'];revision=params['revision']
     if mode not in ('preview','full') or type(revision) is not int or revision<0:raise ValueError('INVALID_JOB')
     if catalog.selected!=params.get('bundle') or catalog.engine is None:raise RuntimeError('MODEL_NOT_READY')
@@ -34,7 +38,7 @@ def process_job(workspace,catalog,params,progress):
     if not isinstance(settings,dict):raise ValueError('INVALID_SETTINGS')
     feather=_number(settings,'feather',.12,.03,.35);blend=_number(settings,'blend',1,0,1);restoration=_number(settings,'restoration',0,0,1);color=settings.get('colorCorrection',False)
     if type(color) is not bool:raise ValueError('INVALID_SETTINGS')
-    if restoration and not catalog.verify('gfpgan_1.4.onnx'):raise RuntimeError('MODEL_NOT_READY')
+    if restoration and not catalog.available('gfpgan_1.4.onnx'):raise RuntimeError('MODEL_NOT_READY')
     if mode=='preview':restoration=0. # preview deliberately excludes optional restoration, shown in UI
     engine=catalog.engine
     target_ids=set();source_ids=set();mapping=[]

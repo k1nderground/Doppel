@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         Arc,
     },
     thread,
@@ -17,6 +17,7 @@ pub struct RuntimeConfig {
     pub session: PathBuf,
     pub packaged: bool,
     pub cancelled: Arc<AtomicBool>,
+    pub engine_pid: Arc<AtomicU32>,
 }
 impl RuntimeConfig {
     pub fn dev(root: PathBuf) -> Self {
@@ -26,6 +27,7 @@ impl RuntimeConfig {
             root,
             packaged: false,
             cancelled: Arc::new(AtomicBool::new(false)),
+            engine_pid: Arc::new(AtomicU32::new(0)),
         }
     }
     pub fn packaged(root: PathBuf, source: PathBuf) -> Self {
@@ -35,6 +37,7 @@ impl RuntimeConfig {
             source,
             packaged: true,
             cancelled: Arc::new(AtomicBool::new(false)),
+            engine_pid: Arc::new(AtomicU32::new(0)),
         }
     }
     pub fn model_dir(&self) -> PathBuf {
@@ -129,6 +132,24 @@ impl RuntimeConfig {
                 }
             }
         }
+        if !repair {
+            if let Ok(previous) = fs::read_to_string(base.join("previous")) {
+                let previous = previous.trim();
+                if valid_name(previous) {
+                    let dir = base.join(previous);
+                    let python = dir.join("bin/python");
+                    if self.check(&python)
+                        && fs::read(dir.join("installed.lock")).ok() == fs::read(&lock).ok()
+                        && lock.is_file()
+                    {
+                        let pending = base.join("active.new");
+                        fs::write(&pending, previous).map_err(|_| "RUNTIME_STORAGE")?;
+                        fs::rename(pending, &marker).map_err(|_| "RUNTIME_STORAGE")?;
+                        return Ok(python);
+                    }
+                }
+            }
+        }
         let uv = self.source.join("uv");
         if !uv.is_file() || !lock.is_file() {
             return Err("RUNTIME_RESOURCE_MISSING");
@@ -208,5 +229,29 @@ mod tests {
         for name in ["../../bin", "env-../foo", "env-", "env-1/2"] {
             assert!(!valid_name(name));
         }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn failed_runtime_repair_keeps_previous_marker() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp =
+            std::env::temp_dir().join(format!("doppel-runtime-test-{}", uuid::Uuid::new_v4()));
+        let root = temp.join("data");
+        let source = temp.join("source");
+        std::fs::create_dir_all(root.join("runtime/env-1")).unwrap();
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(root.join("runtime/active"), "env-1").unwrap();
+        std::fs::write(source.join("requirements-runtime.lock"), "fixture").unwrap();
+        std::fs::write(source.join("uv"), "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(source.join("uv"), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+        let config = RuntimeConfig::packaged(root.clone(), source);
+        assert!(config.prepare(true).is_err());
+        assert_eq!(
+            std::fs::read_to_string(root.join("runtime/active")).unwrap(),
+            "env-1"
+        );
+        assert!(root.join("runtime/env-1").is_dir());
+        std::fs::remove_dir_all(temp).unwrap();
     }
 }

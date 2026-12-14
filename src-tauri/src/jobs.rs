@@ -32,6 +32,9 @@ fn valid_id(id: &str) -> Result<String, &'static str> {
     Ok(id)
 }
 impl Jobs {
+    pub fn is_active(&self) -> bool {
+        self.active.lock().map(|a| a.is_some()).unwrap_or(true)
+    }
     fn begin(&self, workspace: &Workspace, id: String) -> Result<Guard, &'static str> {
         let mut state = self.active.lock().map_err(|_| "JOB_BUSY")?;
         if state.is_some() {

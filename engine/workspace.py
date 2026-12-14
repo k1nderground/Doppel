@@ -32,6 +32,7 @@ class Workspace:
         if not re.fullmatch(r'[0-9a-f]{64}',storage):raise ValueError('INVALID_IMAGE_ID')
         frame=cv2.imread(str(self.root/('asset-'+storage+'.png')),cv2.IMREAD_COLOR);validate_frame(frame);self._cache(ident,frame);return frame
     def reset_faces(self):self.faces.clear()
+    def release_cache(self):self.frames.clear();self.cache_bytes=0
     def detect(self,engine,ident,revision,roi=None):
         frame=self.frame(ident)
         if type(revision) is not int or revision<0:raise ValueError('INVALID_REVISION')

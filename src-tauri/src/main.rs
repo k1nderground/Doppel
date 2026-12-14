@@ -5,10 +5,12 @@ use aux::*;
 mod jobs;
 use jobs::*;
 mod runtime;
+mod updates;
 mod workspace;
 use engine::{EngineManager, EngineStatus};
 use std::path::PathBuf;
 use tauri::{Emitter, Manager, State};
+use updates::*;
 use workspace::*;
 
 #[tauri::command]
@@ -62,7 +64,22 @@ fn toggle_fullscreen(app: tauri::AppHandle, enabled: bool) -> Result<(), &'stati
 }
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    window.app_handle().exit(0);
+                }
+            }
+        })
         .on_webview_event(|view, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop {
                 paths,
@@ -85,6 +102,7 @@ fn main() {
             app.manage(workspace);
             app.manage(Jobs::default());
             app.manage(Auxiliary::default());
+            app.manage(Updates::default());
             if resources.join("uv").is_file() {
                 app.manage(
                     EngineManager::packaged(app.path().app_data_dir()?, resources)
@@ -126,7 +144,12 @@ fn main() {
             get_aux,
             open_aux,
             aux_action,
-            close_aux
+            close_aux,
+            check_update,
+            install_update,
+            cancel_update,
+            rollback_update,
+            restart_app
         ])
         .build(tauri::generate_context!())
         .expect("Doppel shell startup failed");
@@ -135,8 +158,9 @@ fn main() {
             handle
                 .state::<Jobs>()
                 .shutdown(&handle.state::<Workspace>());
-            handle.state::<EngineManager>().shutdown();
-            handle.state::<Workspace>().shutdown();
+            if handle.state::<EngineManager>().shutdown() {
+                handle.state::<Workspace>().shutdown();
+            }
         }
     });
 }

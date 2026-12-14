@@ -69,7 +69,7 @@ def main() -> None:
         except (ValueError,TypeError,KeyError):emit({'id':ident,'error':'INVALID_REQUEST'})
         except Cancelled:emit({'id':ident,'error':'JOB_CANCELLED'})
         except (OSError,RuntimeError) as err:
-            code=str(err) if str(err).startswith(('MODEL_','EXPORT_','IMAGE_')) and len(str(err))<64 else 'MODEL_OPERATION_FAILED'
+            code=str(err) if str(err).startswith(('MODEL_','EXPORT_','IMAGE_','RESOURCE_')) and len(str(err))<64 else 'MODEL_OPERATION_FAILED'
             emit({'id':ident,'error':code})
         except Exception:emit({'id':ident,'error':'ENGINE_OPERATION_FAILED'})
 if __name__ == '__main__':main()

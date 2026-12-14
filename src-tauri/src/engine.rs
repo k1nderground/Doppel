@@ -35,6 +35,7 @@ struct EngineProcess {
     input: ChildStdin,
     messages: mpsc::Receiver<Result<Value, ()>>,
     next_id: u64,
+    pid_slot: Arc<std::sync::atomic::AtomicU32>,
 }
 impl EngineProcess {
     fn launch(config: &RuntimeConfig) -> Result<Self, &'static str> {
@@ -62,6 +63,9 @@ impl EngineProcess {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|_| "ENGINE_START_FAILED")?;
+        config
+            .engine_pid
+            .store(child.id(), std::sync::atomic::Ordering::Release);
         let input = child.stdin.take().ok_or("ENGINE_START_FAILED")?;
         let output = child.stdout.take().ok_or("ENGINE_START_FAILED")?;
         let (sender, messages) = mpsc::sync_channel(4);
@@ -87,6 +91,7 @@ impl EngineProcess {
             input,
             messages,
             next_id: 1,
+            pid_slot: config.engine_pid.clone(),
         };
         let ready = process
             .messages
@@ -139,6 +144,7 @@ impl EngineProcess {
                     "EXPORT_EXISTS" => "EXPORT_EXISTS",
                     "EXPORT_INVALID_RESULT" => "EXPORT_INVALID_RESULT",
                     "EXPORT_FAILED" => "EXPORT_FAILED",
+                    "RESOURCE_LOW_MEMORY" => "RESOURCE_LOW_MEMORY",
                     "MODEL_INTEGRITY" => "MODEL_INTEGRITY",
                     "MODEL_INITIALIZATION_FAILED" => "MODEL_INITIALIZATION_FAILED",
                     "INVALID_REQUEST" => "INVALID_REQUEST",
@@ -151,8 +157,15 @@ impl EngineProcess {
 }
 impl Drop for EngineProcess {
     fn drop(&mut self) {
+        let id = self.child.id();
         let _ = self.child.kill();
         let _ = self.child.wait();
+        let _ = self.pid_slot.compare_exchange(
+            id,
+            0,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        );
     }
 }
 #[derive(Clone)]
@@ -202,13 +215,18 @@ impl EngineManager {
         result
     }
     pub fn repair(&self) -> EngineStatus {
+        let mut repair_failed = false;
         if let Ok(mut worker) = self.worker.lock() {
             *worker = None;
-            if let Err(e) = self.config.prepare(true) {
-                return EngineStatus::unavailable(e);
+            if self.config.prepare(true).is_err() {
+                repair_failed = true;
             }
         }
-        self.status()
+        let mut status = self.status();
+        if repair_failed && status.ready {
+            status.error = Some("RUNTIME_REPAIR_ROLLBACK".into());
+        }
+        status
     }
     pub fn status(&self) -> EngineStatus {
         let Ok(mut worker) = self.worker.lock() else {
@@ -233,13 +251,30 @@ impl EngineManager {
             }
         }
     }
-    pub fn shutdown(&self) {
-        self.config
-            .cancelled
-            .store(true, std::sync::atomic::Ordering::Relaxed);
+    pub fn shutdown(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        self.config.cancelled.store(true, Ordering::Relaxed);
         if let Ok(mut guard) = self.worker.try_lock() {
             *guard = None;
+            return true;
         }
+        let pid = self.config.engine_pid.load(Ordering::Acquire);
+        // The PID is recorded only while our unreaped Child handle is alive; never signal any other process.
+        #[cfg(unix)]
+        if pid > 0 {
+            unsafe {
+                libc::kill(pid as libc::pid_t, libc::SIGTERM);
+            }
+        }
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_secs(2) {
+            if let Ok(mut guard) = self.worker.try_lock() {
+                *guard = None;
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
     }
 }
 #[cfg(test)]
@@ -272,5 +307,26 @@ mod tests {
         );
         manager.shutdown();
         assert!(manager.worker.lock().unwrap().is_none());
+    }
+    #[test]
+    fn crash_detected_and_engine_restarted() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        if !root.join(".venv/bin/python").exists() {
+            return;
+        }
+        let manager = EngineManager::new(root);
+        assert!(manager.status().ready);
+        {
+            let mut guard = manager.worker.lock().unwrap();
+            let child = &mut guard.as_mut().unwrap().child;
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        assert!(!manager.status().ready);
+        assert!(manager.status().ready);
+        assert!(manager.shutdown());
     }
 }

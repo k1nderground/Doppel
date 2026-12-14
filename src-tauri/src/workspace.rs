@@ -51,6 +51,18 @@ impl Workspace {
     pub fn new(cache: PathBuf, data: PathBuf) -> std::io::Result<Self> {
         let base = cache.join("doppel-session");
         fs::create_dir_all(&base)?;
+        // The application is single-instance. Remove only older session directories created by Doppel.
+        if let Ok(entries) = fs::read_dir(&base) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.len() == 32
+                    && name.bytes().all(|c| c.is_ascii_hexdigit())
+                    && entry.file_type().is_ok_and(|f| f.is_dir())
+                {
+                    let _ = fs::remove_dir_all(entry.path());
+                }
+            }
+        }
         let session = base.join(Uuid::new_v4().simple().to_string());
         fs::create_dir(&session)?;
         fs::create_dir_all(&data)?;
