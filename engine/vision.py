@@ -191,7 +191,7 @@ class Engine:
         all_faces: list[Face] = []
         if found is not None:
             rows = sorted(found, key=lambda a: (float(a[0]), float(a[1]), -float(a[-1])))
-            for index, row in enumerate(rows):
+            for row in rows:
                 bx,by,bw,bh = row[:4]/scale
                 if bx+bw/2>rw or by+bh/2>rh:
                     continue
@@ -200,7 +200,8 @@ class Engine:
                 # from subject's perspective; enforce left-to-right image ordering.
                 eyes = sorted(xy[:2],key=lambda p:p[0]); mouth=sorted(xy[3:],key=lambda p:p[0])
                 xy=np.array([eyes[0],eyes[1],xy[2],mouth[0],mouth[1]])
-                all_faces.append(Face(f"{digest[:12]}-{index}",(float(bx+x),float(by+y),float(bw),float(bh)),
+                geometry_id=hashlib.sha256(np.round(xy,1).astype(np.float32).tobytes()).hexdigest()[:12]
+                all_faces.append(Face(f"{digest[:12]}-{geometry_id}",(float(bx+x),float(by+y),float(bw),float(bh)),
                                       tuple(tuple(map(float,p)) for p in xy),float(row[14])))
         result = tuple(all_faces)
         self.faces[key]=result
@@ -229,10 +230,10 @@ class Engine:
             self.embeddings.popitem(last=False)
         return found
 
-    def swap(self, frame: np.ndarray, target: Face, source_encoding: np.ndarray, restoration: float = 0.) -> tuple[np.ndarray,np.ndarray]:
+    def swap(self, frame: np.ndarray, target: Face, source_encoding: np.ndarray, restoration: float = 0., feather: float = .12, blend: float = 1., color_correction: bool = False) -> tuple[np.ndarray,np.ndarray]:
         validate_frame(frame)
-        if not 0 <= restoration <= 1:
-            raise ValueError("Invalid restoration strength")
+        if not 0 <= restoration <= 1 or not 0 <= blend <= 1 or not .03 <= feather <= .35:
+            raise ValueError("Invalid processing settings")
         crop,matrix=align(frame,target,256,SWAP_POINTS)
         image_tensor=tensor(crop,self.mean,self.std)
         inputs = {}
@@ -252,6 +253,12 @@ class Engine:
         if self.bundle=="ghost":
             output=output*.5+.5
         bgr=np.rint(output[:,:,::-1].clip(0,1)*255).astype(np.uint8)
+        mask=self.mask if feather==.12 else soft_face_mask(256,feather)
+        if color_correction:
+            covered=mask>.8
+            before=crop[covered].astype(np.float32);after=bgr[covered].astype(np.float32)
+            adjusted=(bgr.astype(np.float32)-after.mean(axis=0))*(before.std(axis=0)/np.maximum(after.std(axis=0),1)).clip(.65,1.5)+before.mean(axis=0)
+            bgr=np.rint(.55*bgr+.45*adjusted).clip(0,255).astype(np.uint8)
         if restoration:
             if self.restorer is None:
                 self.restorer = session(self.models / "gfpgan_1.4.onnx", "cpu")
@@ -262,5 +269,5 @@ class Engine:
                 raise RuntimeError("Invalid restoration output")
             restored = np.rint((restored[0].transpose(1,2,0)[:,:,::-1]*.5+.5).clip(0,1)*255).astype(np.uint8)
             bgr = cv2.addWeighted(up, 1-restoration, restored, restoration, 0)
-            return composite(frame, bgr, matrix*2, soft_face_mask(512))
-        return composite(frame,bgr,matrix,self.mask)
+            return composite(frame, bgr, matrix*2, soft_face_mask(512,feather)*blend)
+        return composite(frame,bgr,matrix,mask*blend)

@@ -22,6 +22,7 @@ import onnxruntime as ort
 import psutil
 
 from engine.vision import Engine, Face, read_image, unit
+from engine.model_paths import development_model_dir
 
 def now() -> float:
     return time.perf_counter()
@@ -81,7 +82,7 @@ def group_canvas(images, count, width, height):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--models",type=Path,default=Path(".local/models"))
+    parser.add_argument("--models",type=Path,default=development_model_dir(Path.cwd()))
     parser.add_argument("--original",type=Path,default=Path(".local/fixtures/man2.jpg"))
     parser.add_argument("--stock",type=Path,default=Path(".local/fixtures/john.png"))
     parser.add_argument("--bundle",choices=("ghost","simswap"),required=True)

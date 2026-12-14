@@ -7,10 +7,11 @@ import cv2
 import numpy as np
 import psutil
 from engine.vision import Engine, read_image
+from engine.model_paths import development_model_dir
 from scripts.stage0_benchmark import portrait_canvas, stats
 
 out=Path('reports/stage0/optional');out.mkdir(parents=True,exist_ok=True)
-e=Engine(Path('.local/models'),'ghost','coreml',out/'coreml-profile')
+e=Engine(development_model_dir(Path.cwd()),'ghost','coreml',out/'coreml-profile')
 frame=portrait_canvas(read_image(Path('.local/fixtures/man2.jpg')),1920,1080)
 stock=read_image(Path('.local/fixtures/john.png'))
 face,=e.detect(frame); source,=e.detect(stock)
