@@ -156,7 +156,7 @@ class Engine:
         self.bundle = bundle
         self.provider = provider
         swap_file, conv_file, self.mean, self.std, self.normalize_id = BUNDLES[bundle]
-        self.detector = cv2.FaceDetectorYN.create(str(models / "yunet_2023_mar.onnx"), "", (640,640), 0.75, 0.3, 5000)
+        self.detector = cv2.FaceDetectorYN.create(str(models / "face_detection_yunet_2023mar.onnx"), "", (640,640), 0.75, 0.3, 5000)
         # Embedding and conversion are lightweight CPU work; compare EP for the costly swapper.
         self.recognizer = session(models / "arcface_w600k_r50.onnx", "cpu")
         self.converter = session(models / conv_file, "cpu")

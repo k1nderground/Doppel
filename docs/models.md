@@ -4,7 +4,7 @@ Doppel's stage-0 benchmark is a noncommercial research experiment using syntheti
 
 | Component | Origin / distribution | Terms |
 | --- | --- | --- |
-| YuNet | OpenCV Zoo, FaceFusion release models-3.4.0 | MIT model-directory license |
+| YuNet | OpenCV Zoo, Git LFS commit `f12e12798e8314f7c074a6656816c048dcc95b7a` | MIT model-directory license; official `face_detection_yunet_2023mar.onnx`, not the differently exported FaceFusion graph |
 | ArcFace | InsightFace w600k R50, FaceFusion models-3.0.0 | InsightFace pretrained weights: noncommercial research only; independent licensing may be needed for other use |
 | GHOST 1 | ai-forever/ghost, FaceFusion models-3.0.0 ONNX conversion | Apache 2.0 as reported by upstream and distributor; ArcFace terms still apply to the bundle |
 | SimSwap 256 | neuralchen/SimSwap, FaceFusion models-3.0.0 ONNX conversion | Noncommercial only, original project CC BY-NC 4.0; ArcFace terms still apply |
