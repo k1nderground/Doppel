@@ -340,3 +340,21 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[tauri::command]
+pub async fn detect_faces(
+    engine: State<'_, EngineManager>,
+    image_id: String,
+    revision: u64,
+    roi: Option<[u32; 4]>,
+) -> Result<Value, &'static str> {
+    let engine = engine.inner().clone();
+    blocking(move || {
+        engine.model_action(
+            "detect_faces",
+            json!({"imageId":image_id,"revision":revision,"roi":roi}),
+            |_| {},
+        )
+    })
+    .await
+}

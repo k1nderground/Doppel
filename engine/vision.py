@@ -191,7 +191,7 @@ class Engine:
         all_faces: list[Face] = []
         if found is not None:
             rows = sorted(found, key=lambda a: (float(a[0]), float(a[1]), -float(a[-1])))
-            for index, row in enumerate(rows):
+            for row in rows:
                 bx,by,bw,bh = row[:4]/scale
                 if bx+bw/2>rw or by+bh/2>rh:
                     continue
@@ -200,7 +200,8 @@ class Engine:
                 # from subject's perspective; enforce left-to-right image ordering.
                 eyes = sorted(xy[:2],key=lambda p:p[0]); mouth=sorted(xy[3:],key=lambda p:p[0])
                 xy=np.array([eyes[0],eyes[1],xy[2],mouth[0],mouth[1]])
-                all_faces.append(Face(f"{digest[:12]}-{index}",(float(bx+x),float(by+y),float(bw),float(bh)),
+                geometry_id=hashlib.sha256(np.round(xy,1).astype(np.float32).tobytes()).hexdigest()[:12]
+                all_faces.append(Face(f"{digest[:12]}-{geometry_id}",(float(bx+x),float(by+y),float(bw),float(bh)),
                                       tuple(tuple(map(float,p)) for p in xy),float(row[14])))
         result = tuple(all_faces)
         self.faces[key]=result

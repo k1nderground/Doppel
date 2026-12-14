@@ -27,6 +27,11 @@ def handle(method: str, params: dict, catalog:Catalog, workspace:Workspace, iden
         return {'ready': True, 'python': platform.python_version(),
                 'providers': [p for p in ort.get_available_providers() if p in ('CPUExecutionProvider','CoreMLExecutionProvider')],
                 'protocol': PROTOCOL, 'error': None}
+    if method=='detect_faces':
+        if catalog.engine is None:
+            if catalog.selected is None:raise RuntimeError('MODEL_NOT_READY')
+            catalog.select(catalog.selected)
+        return workspace.detect(catalog.engine,params['imageId'],params['revision'],params.get('roi'))
     if method=='open_image':return workspace.open(Path(params['path']))
     if method=='thumbnail':return workspace.thumbnail(Path(params['path']),params['size'])
     if method=='list_bundles':return catalog.listing()
@@ -34,8 +39,13 @@ def handle(method: str, params: dict, catalog:Catalog, workspace:Workspace, iden
         bundle=params.get('bundle')
         if bundle not in catalog.bundles:raise ValueError('UNKNOWN_BUNDLE')
         if method=='install_bundle':return catalog.install(bundle,params.get('restoration') is True, lambda progress:emit({'event':'download','id':ident,'progress':progress}))
-        if method=='select_bundle':return catalog.select(bundle)
-        return catalog.remove(bundle)
+        if method=='select_bundle':
+            changed=catalog.selected!=bundle;result=catalog.select(bundle)
+            if changed:workspace.reset_faces()
+            return result
+        active=catalog.selected==bundle;result=catalog.remove(bundle)
+        if active:workspace.reset_faces()
+        return result
     raise ValueError('INVALID_REQUEST')
 
 def main() -> None:

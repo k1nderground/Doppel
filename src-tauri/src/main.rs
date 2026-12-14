@@ -102,7 +102,8 @@ fn main() {
             remove_folder,
             list_folder,
             thumbnail,
-            capture_camera
+            capture_camera,
+            detect_faces
         ])
         .build(tauri::generate_context!())
         .expect("Doppel shell startup failed");
