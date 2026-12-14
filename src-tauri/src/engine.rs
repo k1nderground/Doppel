@@ -1,3 +1,4 @@
+use crate::runtime::RuntimeConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -9,7 +10,7 @@ use std::{
     time::Duration,
 };
 const MAX_LINE: u64 = 64 * 1024;
-const TIMEOUT: Duration = Duration::from_secs(12);
+const TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineStatus {
     pub ready: bool,
@@ -36,16 +37,22 @@ struct EngineProcess {
     next_id: u64,
 }
 impl EngineProcess {
-    fn launch(root: &std::path::Path) -> Result<Self, &'static str> {
-        let python = root.join(".venv/bin/python");
-        let script = root.join("engine/api/server.py");
+    fn launch(config: &RuntimeConfig) -> Result<Self, &'static str> {
+        let python = config.prepare(false)?;
+        let script = config.source.join("engine/api/server.py");
         if !python.is_file() || !script.is_file() {
             return Err("RUNTIME_MISSING");
         }
         let mut child = Command::new(python)
             .args(["-I", "-u"])
             .arg(script)
-            .current_dir(root)
+            .arg("--manifest")
+            .arg(config.source.join("manifests/models.json"))
+            .arg("--models")
+            .arg(config.model_dir())
+            .arg("--state")
+            .arg(config.catalog_state())
+            .current_dir(&config.root)
             .env_remove("PYTHONPATH")
             .env_remove("PYTHONHOME")
             .stdin(Stdio::piped())
@@ -92,24 +99,48 @@ impl EngineProcess {
         Ok(process)
     }
     fn request(&mut self, method: &str) -> Result<Value, &'static str> {
+        self.request_with(method, json!({}), TIMEOUT, |_| {})
+    }
+    fn request_with(
+        &mut self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        mut progress: impl FnMut(Value),
+    ) -> Result<Value, &'static str> {
         let id = self.next_id;
         self.next_id += 1;
-        let mut bytes =
-            serde_json::to_vec(&json!({"id":id,"method":method})).map_err(|_| "ENGINE_PROTOCOL")?;
+        let mut bytes = serde_json::to_vec(&json!({"id":id,"method":method,"params":params}))
+            .map_err(|_| "ENGINE_PROTOCOL")?;
         bytes.push(b'\n');
         self.input
             .write_all(&bytes)
             .and_then(|_| self.input.flush())
             .map_err(|_| "ENGINE_IO")?;
-        let msg = self
-            .messages
-            .recv_timeout(TIMEOUT)
-            .map_err(|_| "ENGINE_TIMEOUT")?
-            .map_err(|_| "ENGINE_PROTOCOL")?;
-        if msg.get("id") != Some(&json!(id)) {
-            return Err("ENGINE_PROTOCOL");
+        loop {
+            let msg = self
+                .messages
+                .recv_timeout(timeout)
+                .map_err(|_| "ENGINE_TIMEOUT")?
+                .map_err(|_| "ENGINE_PROTOCOL")?;
+            if msg.get("id") != Some(&json!(id)) {
+                return Err("ENGINE_PROTOCOL");
+            }
+            if let Some(update) = msg.get("progress") {
+                progress(update.clone());
+                continue;
+            }
+            if let Some(error) = msg.get("error").and_then(Value::as_str) {
+                return Err(match error {
+                    "MODEL_NOT_READY" => "MODEL_NOT_READY",
+                    "MODEL_INTEGRITY" => "MODEL_INTEGRITY",
+                    "MODEL_INITIALIZATION_FAILED" => "MODEL_INITIALIZATION_FAILED",
+                    "INVALID_REQUEST" => "INVALID_REQUEST",
+                    _ => "MODEL_OPERATION_FAILED",
+                });
+            }
+            return msg.get("result").cloned().ok_or("ENGINE_PROTOCOL");
         }
-        msg.get("result").cloned().ok_or("ENGINE_PROTOCOL")
     }
 }
 impl Drop for EngineProcess {
@@ -120,22 +151,61 @@ impl Drop for EngineProcess {
 }
 #[derive(Clone)]
 pub struct EngineManager {
-    root: PathBuf,
+    config: RuntimeConfig,
     worker: Arc<Mutex<Option<EngineProcess>>>,
 }
 impl EngineManager {
     pub fn new(root: PathBuf) -> Self {
         Self {
-            root,
+            config: RuntimeConfig::dev(root),
             worker: Arc::new(Mutex::new(None)),
         }
+    }
+    pub fn packaged(root: PathBuf, source: PathBuf) -> Self {
+        Self {
+            config: RuntimeConfig::packaged(root, source),
+            worker: Arc::new(Mutex::new(None)),
+        }
+    }
+    pub fn model_action(
+        &self,
+        method: &str,
+        params: Value,
+        progress: impl FnMut(Value),
+    ) -> Result<Value, &'static str> {
+        let mut worker = self.worker.lock().map_err(|_| "ENGINE_LOCK")?;
+        if worker.is_none() {
+            *worker = Some(EngineProcess::launch(&self.config)?);
+        }
+        let result = worker.as_mut().expect("worker initialized").request_with(
+            method,
+            params,
+            Duration::from_secs(180),
+            progress,
+        );
+        if matches!(
+            result,
+            Err("ENGINE_TIMEOUT" | "ENGINE_IO" | "ENGINE_PROTOCOL")
+        ) {
+            *worker = None;
+        }
+        result
+    }
+    pub fn repair(&self) -> EngineStatus {
+        if let Ok(mut worker) = self.worker.lock() {
+            *worker = None;
+            if let Err(e) = self.config.prepare(true) {
+                return EngineStatus::unavailable(e);
+            }
+        }
+        self.status()
     }
     pub fn status(&self) -> EngineStatus {
         let Ok(mut worker) = self.worker.lock() else {
             return EngineStatus::unavailable("ENGINE_LOCK");
         };
         if worker.is_none() {
-            match EngineProcess::launch(&self.root) {
+            match EngineProcess::launch(&self.config) {
                 Ok(p) => *worker = Some(p),
                 Err(err) => return EngineStatus::unavailable(err),
             }
@@ -154,7 +224,10 @@ impl EngineManager {
         }
     }
     pub fn shutdown(&self) {
-        if let Ok(mut guard) = self.worker.lock() {
+        self.config
+            .cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(mut guard) = self.worker.try_lock() {
             *guard = None;
         }
     }

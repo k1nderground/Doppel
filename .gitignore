@@ -21,9 +21,9 @@ __pycache__/
 .env
 .env.*
 !.env.example
-models/
-runtime/
-session/
+/models/
+/runtime/
+/session/
 node_modules/
 dist/
 src-tauri/target/
@@ -31,3 +31,5 @@ src-tauri/target/
 
 # Generated Tauri ACL schemas
 /src-tauri/gen/
+
+/src-tauri/runtime-resources/
