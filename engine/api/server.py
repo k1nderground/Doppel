@@ -34,6 +34,8 @@ def handle(method: str, params: dict, catalog:Catalog, workspace:Workspace, iden
             if catalog.selected is None:raise RuntimeError('MODEL_NOT_READY')
             catalog.select(catalog.selected)
         return workspace.detect(catalog.engine,params['imageId'],params['revision'],params.get('roi'))
+    if method=='export_result':return workspace.export(params['imageId'],Path(params['destination']))
+    if method=='prune_session':return workspace.prune(params['keep'])
     if method=='open_image':return workspace.open(Path(params['path']))
     if method=='thumbnail':return workspace.thumbnail(Path(params['path']),params['size'])
     if method=='list_bundles':return catalog.listing()
@@ -67,7 +69,7 @@ def main() -> None:
         except (ValueError,TypeError,KeyError):emit({'id':ident,'error':'INVALID_REQUEST'})
         except Cancelled:emit({'id':ident,'error':'JOB_CANCELLED'})
         except (OSError,RuntimeError) as err:
-            code=str(err) if str(err).startswith('MODEL_') and len(str(err))<64 else 'MODEL_OPERATION_FAILED'
+            code=str(err) if str(err).startswith(('MODEL_','EXPORT_','IMAGE_')) and len(str(err))<64 else 'MODEL_OPERATION_FAILED'
             emit({'id':ident,'error':code})
         except Exception:emit({'id':ident,'error':'ENGINE_OPERATION_FAILED'})
 if __name__ == '__main__':main()

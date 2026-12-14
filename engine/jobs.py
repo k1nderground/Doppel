@@ -68,9 +68,9 @@ def process_job(workspace,catalog,params,progress):
         region=(mask>0)&~protected;result[region]=swapped[region];swap_ms+=(perf_counter()-t)*1000
         check();report('swapping',index+1,len(mapping))
     check();report('encoding',len(mapping),len(mapping));t=perf_counter()
-    name=workspace.info(original_id)['name'];ext=workspace.info(original_id)['format'];meta=workspace.store(result,ext,name)
+    name=workspace.info(original_id)['name'];ext=workspace.info(original_id)['format'];meta=workspace.store(result,ext,name,kind='result',mode=mode)
     if cancel.exists():
-        for suffix in ('.png','.json','-preview.jpg'):(workspace.root/(meta['id']+suffix)).unlink(missing_ok=True)
+        workspace.discard(meta['id'])
         raise Cancelled('JOB_CANCELLED')
     encode_ms=(perf_counter()-t)*1000
     return {'jobId':job_id,'revision':revision,'image':meta,'mode':mode,'width':fw,'height':fh,'timings':{'decode':round(decode_ms,2),'embedding':round(embed_ms,2),'swap':round(swap_ms,2),'encode':round(encode_ms,2),'total':round((perf_counter()-start)*1000,2)},'restorationUsed':restoration>0}

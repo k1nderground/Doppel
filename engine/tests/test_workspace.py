@@ -20,3 +20,14 @@ def test_real_detection_and_roi_preserve_face_reference(tmp_path):
     roi=ws.detect(engine,ident,12,[left,top,right-left,bottom-top]);assert len(roi['faces'])==1;assert roi['faces'][0]['id']==f['id'];assert ws.face(ident,f['id']).id==f['id']
     with pytest.raises(ValueError):ws.detect(engine,ident,12,[0,0,999999,999999])
     with pytest.raises(ValueError):ws.face(ident,'fabricated-face')
+
+def test_dedup_prune_and_export_no_overwrite(tmp_path):
+    ws=Workspace(tmp_path/'session');frame=np.full((50,64,3),81,np.uint8);first=ws.store(frame,name='original.jpg',extension='jpg');second=ws.store(frame,name='other.jpg',extension='jpg',kind='result',mode='full');assert first['id']!=second['id'] and first['fullPath']==second['fullPath'];assert len(list(ws.root.glob('asset-*.png')))==1
+    dest=tmp_path/'result.jpg';export=ws.export(second['id'],dest);assert export['width']==64 and export['height']==50
+    with Image.open(dest) as im:assert im.size==(64,50) and not im.getexif()
+    saved=dest.read_bytes()
+    with pytest.raises(RuntimeError,match='EXPORT_EXISTS'):ws.export(second['id'],dest)
+    assert dest.read_bytes()==saved
+    with pytest.raises(RuntimeError,match='EXPORT_INVALID_RESULT'):ws.export(first['id'],tmp_path/'bad.png')
+    ws.prune([second['id']]);assert not (ws.root/(first['id']+'.json')).exists();assert Path(second['fullPath']).exists();assert np.array_equal(ws.frame(second['id']),frame)
+    ws.prune([]);assert not list(ws.root.glob('asset-*'))

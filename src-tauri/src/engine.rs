@@ -136,6 +136,9 @@ impl EngineProcess {
                 return Err(match error {
                     "MODEL_NOT_READY" => "MODEL_NOT_READY",
                     "JOB_CANCELLED" => "JOB_CANCELLED",
+                    "EXPORT_EXISTS" => "EXPORT_EXISTS",
+                    "EXPORT_INVALID_RESULT" => "EXPORT_INVALID_RESULT",
+                    "EXPORT_FAILED" => "EXPORT_FAILED",
                     "MODEL_INTEGRITY" => "MODEL_INTEGRITY",
                     "MODEL_INITIALIZATION_FAILED" => "MODEL_INITIALIZATION_FAILED",
                     "INVALID_REQUEST" => "INVALID_REQUEST",

@@ -1,1 +1,13 @@
-{"identifier":"main-window","description":"Only the local Doppel workspace","windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten"]}
+{
+  "identifier": "main-window",
+  "description": "Only the local Doppel workspace",
+  "windows": [
+    "main",
+    "history",
+    "settings"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

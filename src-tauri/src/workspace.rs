@@ -358,3 +358,52 @@ pub async fn detect_faces(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn save_result(
+    app: AppHandle,
+    engine: State<'_, EngineManager>,
+    image_id: String,
+    name: String,
+    format: String,
+) -> Result<Option<Value>, &'static str> {
+    let engine = engine.inner().clone();
+    blocking(move || {
+        let clean = Path::new(&name)
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Doppel");
+        let extension = if IMAGE_EXTENSIONS.contains(&format.as_str()) {
+            format.as_str()
+        } else {
+            "png"
+        };
+        let suggested = format!("{clean}-doppel.{extension}");
+        let Some(path) = app
+            .dialog()
+            .file()
+            .add_filter("Image", &IMAGE_EXTENSIONS)
+            .set_file_name(suggested)
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let destination = path.into_path().map_err(|_| "EXPORT_FAILED")?;
+        engine
+            .model_action(
+                "export_result",
+                json!({"imageId":image_id,"destination":destination}),
+                |_| {},
+            )
+            .map(Some)
+    })
+    .await
+}
+#[tauri::command]
+pub async fn prune_session(
+    engine: State<'_, EngineManager>,
+    keep: Vec<String>,
+) -> Result<Value, &'static str> {
+    let engine = engine.inner().clone();
+    blocking(move || engine.model_action("prune_session", json!({"keep":keep}), |_| {})).await
+}

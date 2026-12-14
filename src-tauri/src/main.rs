@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod aux;
 mod engine;
+use aux::*;
 mod jobs;
 use jobs::*;
 mod runtime;
@@ -51,6 +53,13 @@ async fn repair_runtime(state: State<'_, EngineManager>) -> Result<EngineStatus,
         .await
         .map_err(|_| "ENGINE_UNAVAILABLE")
 }
+#[tauri::command]
+fn toggle_fullscreen(app: tauri::AppHandle, enabled: bool) -> Result<(), &'static str> {
+    app.get_webview_window("main")
+        .ok_or("WINDOW_UNAVAILABLE")?
+        .set_fullscreen(enabled)
+        .map_err(|_| "WINDOW_UNAVAILABLE")
+}
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -75,6 +84,7 @@ fn main() {
             let session = workspace.session.clone();
             app.manage(workspace);
             app.manage(Jobs::default());
+            app.manage(Auxiliary::default());
             if resources.join("uv").is_file() {
                 app.manage(
                     EngineManager::packaged(app.path().app_data_dir()?, resources)
@@ -108,7 +118,15 @@ fn main() {
             capture_camera,
             detect_faces,
             start_job,
-            cancel_job
+            cancel_job,
+            save_result,
+            prune_session,
+            toggle_fullscreen,
+            update_aux,
+            get_aux,
+            open_aux,
+            aux_action,
+            close_aux
         ])
         .build(tauri::generate_context!())
         .expect("Doppel shell startup failed");
