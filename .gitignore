@@ -1,0 +1,30 @@
+# Private planning / agent work material
+/AGENTS.md
+/TZ.md
+/ARCHITECTURE.md
+/UI_SPECIFICATION.md
+/ROADMAP.md
+/reports/
+/.local/
+# Runtime and generated data never belong in the repository
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.onnx
+*.pth
+*.pt
+*.safetensors
+*.ckpt
+*.part
+*.tmp
+.env
+.env.*
+!.env.example
+models/
+runtime/
+session/
+node_modules/
+dist/
+src-tauri/target/
+.DS_Store
