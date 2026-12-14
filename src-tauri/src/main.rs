@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod jobs;
+use jobs::*;
 mod runtime;
 mod workspace;
 use engine::{EngineManager, EngineStatus};
@@ -72,6 +74,7 @@ fn main() {
                 Workspace::new(app.path().app_cache_dir()?, app.path().app_data_dir()?)?;
             let session = workspace.session.clone();
             app.manage(workspace);
+            app.manage(Jobs::default());
             if resources.join("uv").is_file() {
                 app.manage(
                     EngineManager::packaged(app.path().app_data_dir()?, resources)
@@ -103,12 +106,17 @@ fn main() {
             list_folder,
             thumbnail,
             capture_camera,
-            detect_faces
+            detect_faces,
+            start_job,
+            cancel_job
         ])
         .build(tauri::generate_context!())
         .expect("Doppel shell startup failed");
     app.run(|handle, event| {
         if let tauri::RunEvent::Exit = event {
+            handle
+                .state::<Jobs>()
+                .shutdown(&handle.state::<Workspace>());
             handle.state::<EngineManager>().shutdown();
             handle.state::<Workspace>().shutdown();
         }

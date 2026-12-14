@@ -50,7 +50,8 @@
       "../engine/catalog.py": "runtime/engine/catalog.py",
       "../engine/api/server.py": "runtime/engine/api/server.py",
       "../manifests/models.json": "runtime/manifests/models.json",
-      "../engine/workspace.py": "runtime/engine/workspace.py"
+      "../engine/workspace.py": "runtime/engine/workspace.py",
+      "../engine/jobs.py": "runtime/engine/jobs.py"
     }
   }
 }

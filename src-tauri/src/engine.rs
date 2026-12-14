@@ -135,6 +135,7 @@ impl EngineProcess {
             if let Some(error) = msg.get("error").and_then(Value::as_str) {
                 return Err(match error {
                     "MODEL_NOT_READY" => "MODEL_NOT_READY",
+                    "JOB_CANCELLED" => "JOB_CANCELLED",
                     "MODEL_INTEGRITY" => "MODEL_INTEGRITY",
                     "MODEL_INITIALIZATION_FAILED" => "MODEL_INITIALIZATION_FAILED",
                     "INVALID_REQUEST" => "INVALID_REQUEST",

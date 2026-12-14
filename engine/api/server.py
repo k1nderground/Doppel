@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from engine.catalog import Catalog
 from engine.workspace import Workspace
+from engine.jobs import process_job, Cancelled
 
 MAX_LINE = 64 * 1024
 PROTOCOL = 1
@@ -27,6 +28,7 @@ def handle(method: str, params: dict, catalog:Catalog, workspace:Workspace, iden
         return {'ready': True, 'python': platform.python_version(),
                 'providers': [p for p in ort.get_available_providers() if p in ('CPUExecutionProvider','CoreMLExecutionProvider')],
                 'protocol': PROTOCOL, 'error': None}
+    if method=='process_job':return process_job(workspace,catalog,params,lambda progress:emit({'event':'job','id':ident,'progress':progress}))
     if method=='detect_faces':
         if catalog.engine is None:
             if catalog.selected is None:raise RuntimeError('MODEL_NOT_READY')
@@ -63,6 +65,7 @@ def main() -> None:
             if not isinstance(request,dict) or not {'id','method'}<=set(request)<={'id','method','params'} or type(request['id']) is not int or request['id']<0 or not isinstance(request['method'],str) or not isinstance(request.get('params',{}),dict):raise ValueError('INVALID_REQUEST')
             ident=request['id'];emit({'id':ident,'result':handle(request['method'],request.get('params',{}),catalog,workspace,ident)})
         except (ValueError,TypeError,KeyError):emit({'id':ident,'error':'INVALID_REQUEST'})
+        except Cancelled:emit({'id':ident,'error':'JOB_CANCELLED'})
         except (OSError,RuntimeError) as err:
             code=str(err) if str(err).startswith('MODEL_') and len(str(err))<64 else 'MODEL_OPERATION_FAILED'
             emit({'id':ident,'error':code})
