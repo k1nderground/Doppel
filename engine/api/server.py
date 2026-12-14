@@ -5,6 +5,8 @@ import json
 import platform
 import sys
 from pathlib import Path
+# Packaged application resources are signed and must remain immutable.
+sys.dont_write_bytecode = True
 import onnxruntime as ort
 # -I mode ignores CWD and PYTHONPATH. Import only the application-owned package.
 ROOT=Path(__file__).resolve().parents[2]

@@ -45,7 +45,7 @@ impl EngineProcess {
             return Err("RUNTIME_MISSING");
         }
         let mut child = Command::new(python)
-            .args(["-I", "-u"])
+            .args(["-I", "-B", "-u"])
             .arg(script)
             .arg("--manifest")
             .arg(config.source.join("manifests/models.json"))
